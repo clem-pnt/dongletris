@@ -47,7 +47,7 @@ Il faut Linux, gcc, `gcc-mipsel-linux-gnu`, Python 3 avec GTK 4 et pycairo, `hci
 - [x] Version 10 : la puce dirige le dessin (couleurs, motifs, mise en page, animations) ; plus de version terminal
 - [x] Version 10 sur la vraie clé (2026-12-16) : 174 actions de souris, 1103 paquets d'écran
 - [x] Version 11 : record gardé par le PC et rendu à la clé ; installation permanente
-- [ ] Version 11 essayée sur la vraie clé
+- [x] Version 11 sur la vraie clé (2026-12-16)
 
 ## Souris lue par la puce
 
