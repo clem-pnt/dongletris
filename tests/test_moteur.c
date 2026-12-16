@@ -33,9 +33,9 @@ static void peint_zone(int x, int y, int l, int h, u32 e, int opaque)
 }
 static void pose(int m, int x, int y, int c)
 {
-    assert(m < 5 && motifs[m][0] && c < O_CUR && palette_vue);
+    assert(m < 6 && motifs[m][0] && c < O_CUR && palette_vue);
     if (en_calque) { assert(nb_calq < 64); calq[nb_calq].m = m; calq[nb_calq].x = x; calq[nb_calq].y = y; calq[nb_calq++].c = c; eclats += m == ECLAT; }
-    peint_zone(x, y, m == ECLAT ? 2 : 8, m == ECLAT ? 2 : 8, motifs[m][0] + c * 977, m <= VIDE_B);
+    peint_zone(x, y, m == ECLAT ? 2 : m == PETIT ? 5 : 8, m == ECLAT ? 2 : m == PETIT ? 5 : 8, motifs[m][0] + c * 977, m <= VIDE_B);
 }
 static u32 emp(const u8 *p, int n) { u32 h = 5; while (n--) h = h * 131 + *p++; return h ? h : 1; }
 static void executer_ordres(const u8 *p, u32 n)
@@ -179,7 +179,7 @@ int main(void)
     /* encore un : les deux bonus s'affichent, puis disparaissent */
     calme(); for (int y = 16; y < 20; y++) for (int x = 0; x < 9; x++) ecrire(etat.grille, x, y, 1);
     etat.piece = 0; etat.rot = 1; etat.x = 7; etat.y = 0; tb_souris((u8[7]){0, 0, 0, 0, 0, 255, 0}); lire_paquets(); sonner(M_ECRAN);
-    assert(voit("Tetris ! x2") && voit("Combo x3") && dernier_son == 63); finir(); assert(!voit("Tetris !") && !voit("Combo"));
+    assert(voit("Quatre ! x2") && voit("Combo x3") && dernier_son == 63); finir(); assert(!voit("Quatre !") && !voit("Combo"));
     calme(); cran(1); clic(4); assert(choisi("Jouer"));
 
     /* l'écran incrémental est toujours égal à un écran neuf */

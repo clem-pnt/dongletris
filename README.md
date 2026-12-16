@@ -1,6 +1,6 @@
-# tetris-bt
+# Dongletris
 
-Un Tetris qui tourne sur une clé Bluetooth Realtek RTL8761BU : règles, hasard, rythme,
+Un jeu de blocs qui tourne sur une clé Bluetooth Realtek RTL8761BU : règles, hasard, rythme,
 menu, pause, dessin, animations et lecture de la souris Bluetooth. Le PC sert de carte
 graphique : il exécute les ordres de dessin de la puce et transmet les clics qu'il reçoit.
 
@@ -16,15 +16,29 @@ graphique : il exécute les ordres de dessin de la puce et transmet les clics qu
 - Aucun code de Realtek ici : le firmware est fabriqué chez toi à partir du fichier
   fourni par ta distribution. **Ne publie pas `build/` ni `rom/`**, qui en contiennent.
 
-Il faut Linux, gcc, `gcc-mipsel-linux-gnu`, Python 3 avec GTK 4 et pycairo, `hciconfig`.
+### Avec le paquet (Ubuntu, Pop!_OS, Debian, PC 64 bits)
+
+Télécharge le `.deb` depuis la [page des versions](https://github.com/clem-pnt/dongletris/releases), puis :
+
+    sudo apt install ./dongletris_15_amd64.deb
+
+Puis l'icône du jeu. Au premier lancement, il demande l'accord et le mot de passe pour
+s'installer sur la clé ; ensuite, plus de mot de passe. `sudo apt remove dongletris`
+remet le firmware d'origine. Sans clé, « Jouer sans la clé » simule la puce.
+
+### Depuis les sources
+
+Il faut Linux, gcc, `gcc-mipsel-linux-gnu`, Python 3 avec GTK 4 et pycairo.
 
     make tetris && ./jouer.sh --simu   # sans la clé
     make firmware && ./jouer.sh        # sur la clé
+    make paquet                        # build/dongletris_15_amd64.deb
 
 ## Fichiers
 
 - `puce/` : tout le programme, sans libc ni allocation
 - `pc/` : la fenêtre et le pont vers la clé (ou vers une puce simulée)
+- `paquet/` : de quoi faire le `.deb` ; `pc/accueil.py` est ce que lance l'icône
 - `./jouer.sh` pour jouer (`--simu` sans la clé) ; `make test` pour les tests
 
 ## État
@@ -52,6 +66,8 @@ Il faut Linux, gcc, `gcc-mipsel-linux-gnu`, Python 3 avec GTK 4 et pycairo, `hci
 - [x] Version 13 : musique ; essayée sur la vraie clé (2026-12-16)
 - [x] Version 14 : même jeu, 2 Ko de moins
 - [x] Version 14 essayée sur la vraie clé (2026-12-17)
+- [x] Version 15 : le jeu s'appelle Dongletris ; paquet `.deb`
+- [x] Version 15 essayée sur la vraie clé, installée par le paquet (2026-12-17)
 
 ## Souris lue par la puce
 
@@ -113,6 +129,10 @@ le jeu que jusqu'au redémarrage suivant. Nos adresses ne valent que pour une ve
 précise : l'adaptation se fait à la main, puis `installer` à nouveau.
 Vérifié le 2026-12-16 : 0xdfc6d922 (2023-05-03) est la dernière du dépôt linux-firmware.
 
+Le paquet ne contient que notre image : `essai.sh` l'assemble avec le firmware Realtek du
+PC (`/var/lib/tetris-bt`). Les trois commandes de `droits/` sont les seules lancées en
+root, par pkexec (`paquet/jeu.policy`) ; seule `installer` demande le mot de passe.
+
 Record : `~/.local/share/tetris-bt/record`, rendu à la clé à l'ouverture (`P_RECORD`).
 
 ## Firmware (rtl8761bu_fw.bin, version 0xdfc6d922)
@@ -126,7 +146,7 @@ Correctif utilisé : identifiant 2, position 0x3780, 30204 octets.
 - Chargé en RAM à 0x8010a000, fin à 0x801115fc. Code MIPS16e petit-boutiste.
 - DarkFirmware y ajoute 520 octets, jusqu'à 0x80111804.
 - Aucune adresse citée par le correctif entre 0x80111602 et 0x80113ff0, soit
-  environ 10 Ko libres ; la version 14 va jusqu'à 0x801136e0, limite 0x80113f00. Rien au-delà de 0x80114000.
+  environ 10 Ko libres ; la version 15 va jusqu'à 0x80113720, limite 0x80113f00. Rien au-delà de 0x80114000.
 - Le code Realtek borne lui-même la zone correctif + config à 0x80113fff.
 - La config doit rester à 0x801115fc (adresse fixe dans le code Realtek), et le
   noyau écrase les 4 derniers octets du correctif par la version.
@@ -171,7 +191,7 @@ la puce sur son code de ROM (commande 0xfc66) avant de recharger le firmware.
 
 Le fichier de /lib/firmware n'est jamais modifié : le noyau lit le nôtre dans
 /run/tetris-bt, oublié au redémarrage. Toute clé RTL8761BU branchée pendant que
-c'est activé reçoit le firmware Tetris.
+c'est activé reçoit le firmware du jeu.
 
 ## Licence
 

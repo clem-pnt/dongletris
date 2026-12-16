@@ -7,8 +7,12 @@ SHA=1d7a9597349ad89344fa16c1913d3e39e9a12e966e417ca16871bc79bbe59edb
 ORIG=$RACINE/lib/firmware/rtl_bt/rtl8761bu_fw.bin
 FIXE=$RACINE/lib/firmware/updates/rtl_bt/rtl8761bu_fw.bin
 ICI=$RACINE/usr/local/lib/tetris-bt
-[ -f "$ORIG" ] || exit 0 # paquet en cours de remplacement
-echo "$SHA  $ORIG" | sha256sum -c --status && exit 0
+# selon la distribution, le fichier est compressé ou non ; absent : paquet en cours de remplacement
+if [ -f "$ORIG" ]; then lu=$(sha256sum < "$ORIG")
+elif [ -f "$ORIG.zst" ]; then lu=$(zstd -dcq "$ORIG.zst" | sha256sum)
+elif [ -f "$ORIG.xz" ]; then lu=$(xz -dc "$ORIG.xz" | sha256sum)
+else exit 0; fi
+[ "${lu%% *}" = "$SHA" ] && exit 0
 cmp -s "$FIXE" "$ICI/firmware.bin" || exit 0
 rm -f "$FIXE"
-echo "Le $(date +%F), Realtek a mis à jour son firmware : Tetris a été retiré du démarrage." | tee "$ICI/ecarte"
+echo "Le $(date +%F), Realtek a mis à jour son firmware : Dongletris a été retiré du démarrage." | tee "$ICI/ecarte"

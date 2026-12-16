@@ -1,5 +1,5 @@
 [Unit]
-Description=Retire le firmware Tetris si Realtek met le sien a jour
+Description=Retire le firmware Dongletris si Realtek met le sien a jour
 
 [Service]
 Type=oneshot

@@ -3,6 +3,8 @@ Description=Surveille le firmware Bluetooth de Realtek
 
 [Path]
 PathChanged=/lib/firmware/rtl_bt/rtl8761bu_fw.bin
+PathChanged=/lib/firmware/rtl_bt/rtl8761bu_fw.bin.zst
+PathChanged=/lib/firmware/rtl_bt/rtl8761bu_fw.bin.xz
 
 [Install]
 WantedBy=paths.target

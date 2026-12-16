@@ -27,6 +27,9 @@ firmware: $(JEU) $(ENTETES) puce/crochet.c puce/tout.c puce/entree.S puce/lien.l
 	$(CROSS)ld -EL -T puce/lien.ld -o build/image.elf build/entree.o build/tout.o
 	$(CROSS)objcopy -O binary -j .image build/image.elf build/image.bin
 	python3 outils/construire.py $(FW) build/image.bin 80111610 build/rtl8761bu_fw.bin
+# Paquet à installer d'un double-clic (Ubuntu, Pop!_OS, Debian)
+paquet: tetris firmware
+	./paquet/construire.sh
 # Émule le firmware construit : pip install unicorn ; ROM = image mémoire de la puce
 emule: firmware
 	$(CC) -O2 -shared -fPIC -o build/ref.so tests/ref.c $(JEU)
@@ -35,4 +38,4 @@ PYTHON = python3
 ROM = rom/mem.bin
 clean:
 	rm -rf tetris tests/test tests/test_cle tests/test_moteur build
-.PHONY: test clean firmware emule
+.PHONY: test clean firmware emule paquet

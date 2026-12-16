@@ -2,6 +2,7 @@
 #define TB_CLE_H
 #include "../puce/moteur.h"
 /* Ouvre hciN. Renvoie un descripteur, ou -1 après avoir affiché la raison. */
+int cle_debout(int n);
 int cle_ouvrir(int n);
 /* Vérifie que c'est une puce Realtek avec la version de firmware attendue. */
 int cle_verifier(int fd);

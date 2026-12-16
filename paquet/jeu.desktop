@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Dongletris
+Comment=Un jeu de blocs qui tourne dans une clé Bluetooth RTL8761BU
+Exec=/usr/lib/dongletris/pc/accueil.py
+Icon=io.github.clem_pnt.dongletris
+Categories=Game;BlocksGame;
+Terminal=false

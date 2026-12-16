@@ -3,6 +3,7 @@
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
@@ -27,6 +28,18 @@ int cle_ouvrir(int n)
         return -1;
     }
     return fd;
+}
+
+/* Le noyau a-t-il fini de démarrer la clé ? (HCIGETDEVINFO, drapeaux UP et RUNNING) */
+int cle_debout(int n)
+{
+    union { unsigned short numero; u8 o[128]; u32 m[32]; } d = {0}; /* hci_dev_info : 92 octets */
+    int fd = socket(AF_BLUETOOTH, SOCK_RAW | SOCK_CLOEXEC, PROTO_HCI), ok;
+    if (fd < 0) return 0;
+    d.numero = n;
+    ok = !ioctl(fd, _IOR('H', 211, int), &d) && (d.m[4] & 5) == 5;
+    close(fd);
+    return ok;
 }
 
 static long ms(void)

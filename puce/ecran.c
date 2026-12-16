@@ -1,6 +1,6 @@
 #include "ecran.h"
 
-enum { VIDE_A, VIDE_B, BLOC, FANTOME, ECLAT };                               /* motifs */
+enum { VIDE_A, VIDE_B, BLOC, FANTOME, ECLAT, PETIT };                               /* motifs */
 enum { FOND1 = 7, FOND2, PANNEAU, TEXTE, BLANC, ENCRE, GRIS };               /* couleurs */
 #define CENTRE 0x40
 #define GRAS 0x80
@@ -17,6 +17,7 @@ static const u8 style[] = {
     O_RECT, 5, 4, 22, 6, 3, BLANC, 0, 0, 90,
     O_MOTIF, FANTOME, 20, O_RECT, 3, 3, 26, 26, 5, O_CUR, 0, 0, 42, O_CADRE, 3, 3, 26, 26, 5, O_CUR, 0, 170, 2,
     O_MOTIF, ECLAT, 10, O_RECT, 0, 0, 6, 6, 2, O_CUR, 50, 0, 230,
+    O_MOTIF, PETIT, 20, O_RECT, 0, 0, 19, 19, 5, O_CUR, 256 - 30, 256 - 50, 255, O_RECT, 0, 0, 19, 15, 5, O_CUR, 46, 0, 255,
 };
 
 /* Tous les textes bout à bout : on les désigne par leur numéro, une adresse prendrait 4 octets. */
@@ -24,7 +25,7 @@ enum {
     T_RIEN, T_CLIC_GD, T_CLIC_M, T_BAS, T_HAUT, T_BOUGER, T_TOURNER, T_CHUTE, T_PAUSE, 
     T_CLIC_D, T_REPRENDRE, T_MENU, T_RENDRE, T_REJOUER, T_RECORD, T_SCORE, T_LIGNES, T_NIVEAU, 
     T_SUIVANTE, T_JOUER, T_COMMANDES, T_SON, T_RENDRE2, T_QUITTER, T_SON1, T_SON2, T_PUCE, 
-    T_LUE, T_PAS_LUE, T_AIDE_MENU, T_GD, T_PRR, T_AIDE1, T_AIDE2, T_AIDE3, T_RETOUR, T_TETRIS, 
+    T_LUE, T_PAS_LUE, T_AIDE_MENU, T_GD, T_PRR, T_AIDE1, T_AIDE2, T_AIDE3, T_RETOUR, T_QUATRE, 
     T_COMBO, T_PAUSE2, T_PERDU, T_RENDUE,
 };
 static const char textes[] =
@@ -64,7 +65,7 @@ static const char textes[] =
     "En pause, clic droit : rendre la souris\0"
     "Ctrl+C : quitter tout de suite\0"
     "Clic : retour\0"
-    "Tetris !\0"
+    "Quatre !\0"
     "Combo\0"
     "Pause\0"
     "Perdu !\0"
@@ -312,17 +313,17 @@ static void cadres(const tb_vue *v, u32 i, u32 nb, const u8 *p)
 
 static void objet_menu(const tb_vue *v, u32 i)
 {
-    /* une image par ligne, colonne 0 = bit 0 ; 4 colonnes et une couleur par lettre */
-    static const u32 titre[5] = {0x717777, 0x115212, 0x713232, 0x415212, 0x715272};
-    static const u8 couleurs[6] = {6, 2, 3, 4, 0, 5};
-    u32 j, l;
-    if (i < 10) { /* chaque ligne du titre en deux moitiés */
-        j = 0;
-        l = titre[i >> 1];
-        if (i & 1) j = 12, l >>= 12; /* décalage fixe : pas de srlv, absent du code Realtek */
-        else l &= 0xFFF;
-        for (; l; l >>= 1, j++)
-            if (l & 1) tampon(BLOC, (j < 20 ? 36 : 20) + (j << 3), 17 + ((i >> 1) << 3), couleurs[j >> 2]);
+    /* titre en petits blocs : DONGLE et TRIS pour chaque ligne, colonne 0 = bit 0 */
+    static const u32 titre[10] = {0xe2e973, 0x1d77, 0x222b55, 0x552, 0x62ad55, 0x1d32, 0x22a955, 0x1152, 0xeee973, 0x1d52};
+    static const u8 couleurs[10] = {6, 2, 3, 4, 0, 1, 5, 6, 2, 3};
+    if (i < 10) {
+        int x = i & 1 ? 150 : 25;
+        const u8 *c = (i & 1 ? couleurs + 6 : couleurs) - 1;
+        u32 l = titre[i], debuts = i & 1 ? 0x511 : 0x222111; /* première colonne de chaque lettre */
+        for (; l; l >>= 1, debuts >>= 1, x += 5) {
+            c += debuts & 1;
+            if (l & 1) tampon(PETIT, x, 25 + (i >> 1) * 5, *c);
+        }
         return;
     }
     i -= 10;
@@ -475,7 +476,7 @@ static int dessiner_calque(const tb_vue *v)
         }
         if (message) { /* monte vite puis s'arrête */
             y = message > 35 ? message + 5 : 40;
-            if (msg_chaine) bonus(y, 3, T_TETRIS, msg_chaine);
+            if (msg_chaine) bonus(y, 3, T_QUATRE, msg_chaine);
             if (msg_combo > 1) bonus(y + 15, 0, T_COMBO, msg_combo);
             message--;
             encore = 1;

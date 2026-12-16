@@ -23,7 +23,7 @@ static int envoyer(u8 op)
     return 1;
 }
 
-/* Journal de la dernière partie, à côté du programme. Seulement avec la vraie clé. */
+/* Journal de la dernière partie, à côté du programme ou dans /var/log. Seulement avec la vraie clé. */
 static FILE *log_f;
 static char log_nom[512];
 static void ouvrir_journal(void)
@@ -31,7 +31,8 @@ static void ouvrir_journal(void)
     ssize_t n = readlink("/proc/self/exe", log_nom, sizeof log_nom - 16);
     if (n <= 0) return;
     log_nom[n] = 0;
-    strcpy(strrchr(log_nom, '/') + 1, "tetris.log");
+    if (!strncmp(log_nom, "/usr/", 5)) strcpy(log_nom, "/var/log/dongletris.log"); /* paquet */
+    else strcpy(strrchr(log_nom, '/') + 1, "tetris.log");
     unlink(log_nom); /* jamais écrire à travers un lien : on tourne en root */
     int fd = open(log_nom, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
     if (fd < 0) return;
@@ -62,8 +63,8 @@ static int brancher(int n)
     if ((cle = cle_ouvrir(n)) < 0 || !cle_verifier(cle)) return 0;
     if (geteuid()) return fputs("Clé reconnue. Il faut sudo pour lui envoyer des commandes.\n", stderr), 0;
     if (!cle_envoyer(cle, P_ETAT) || !cle_attendre(cle, p) || p[2] != TB_VERSION)
-        return fputs("Le firmware Tetris de la clé est absent ou d'une autre version.\n"
-                     "Lance './jouer.sh' pour le charger.\n", stderr), 0;
+        return fputs("Le firmware du jeu de la clé est absent ou d'une autre version.\n"
+                     "Relance le jeu pour le charger.\n", stderr), 0;
     return 1;
 }
 
@@ -155,6 +156,8 @@ static int pont(void)
 
 int main(int argc, char **argv)
 {
+    int d;
+    if (argc == 3 && !strcmp(argv[1], "--debout") && sscanf(argv[2], "hci%d", &d) == 1) return !cle_debout(d); /* allumée ? */
     int n = 0, verifier = argc > 1 && !strcmp(argv[1], "--verifier"); /* teste la clé sans jouer */
     if (argc < 2 || argc > 3 || (!verifier && strcmp(argv[1], "--pont")) || (argc == 3 && sscanf(argv[2], "hci%d", &n) != 1))
         return fputs("Usage : tetris --verifier | --pont [hci0]   (--pont seul : puce simulée)\n"

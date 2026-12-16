@@ -14,7 +14,7 @@ enum { P_ETAT = 0x10, P_OUVRIR, P_PRESENT, P_FERMER, P_REDESSINE, P_LACHER,
  *  7 zéro  8-11 score  12... ordres de dessin (ecran.h), toujours entiers
  * Numéro 0 : début d'un écran neuf ; ensuite 1 à 255 puis 1. Un trou = P_REDESSINE.
  * F_ETAT : simple réponse à P_ETAT ou P_PRESENT, sans ordre ni numéro ; 12-15 record. */
-#define TB_VERSION 14
+#define TB_VERSION 15
 #define TB_ENTETE 12
 #define TB_ETAT 16
 #define TB_PAQUET 240 /* la ROM envoie elle-même des événements de 248 octets */

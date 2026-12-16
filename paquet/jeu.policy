@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Installer demande le mot de passe. Ensuite, la personne assise devant le PC joue sans :
+     preparer et pont ignorent leurs arguments et n'envoient que le jeu déjà installé. -->
+<policyconfig>
+  <action id="io.github.clem_pnt.dongletris.installer">
+    <description>Installer le jeu sur la clé Bluetooth</description>
+    <message>Il faut une autorisation pour installer le jeu sur la clé Bluetooth</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/dongletris/droits/installer</annotate>
+  </action>
+  <action id="io.github.clem_pnt.dongletris.preparer">
+    <description>Charger le jeu déjà installé</description>
+    <message>Il faut une autorisation pour charger le jeu</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/dongletris/droits/preparer</annotate>
+  </action>
+  <action id="io.github.clem_pnt.dongletris.pont">
+    <description>Jouer avec la clé Bluetooth</description>
+    <message>Il faut une autorisation pour jouer avec la clé Bluetooth</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/dongletris/droits/pont</annotate>
+  </action>
+</policyconfig>

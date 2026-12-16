@@ -6,7 +6,7 @@ Usage : fenetre.py [--record FICHIER] commande...   (la commande parle le protoc
 import array, fcntl, math, os, random, shutil, subprocess, sys, threading, time
 import cairo
 
-VERSION, LARGEUR, HAUTEUR = 14, 240, 176
+VERSION, LARGEUR, HAUTEUR = 15, 240, 176
 P_OUVRIR, P_PRESENT, P_REDESSINE, P_LACHER, P_RECORD = 0x11, 0x12, 0x14, 0x15, 0x16
 P_G, P_D, P_M, P_HAUT, P_BAS = range(0x20, 0x25)
 F_QUITTER, F_PRISE, F_ETAT = 1, 4, 32
@@ -53,7 +53,7 @@ class Synthe:
     ONDES = {0: (1, .25), 1: (1, 0, .33, 0, .17), 2: (1,), 3: (1, .35, .3, .08, .1), 4: (1, .12, .12)}  # force des harmoniques
     def __init__(s, commande=None):
         s.commande = commande or (["pacat", "--playback", "--raw", "--format=s16le", f"--rate={s.HZ}", "--channels=1", "--latency-msec=30",
-                                   "--client-name=Tetris", "--stream-name=Tetris"] if shutil.which("pacat") else None)
+                                   "--client-name=Dongletris", "--stream-name=Dongletris"] if shutil.which("pacat") else None)
         s.cache, s.recus, s.verrou, s.actif = {}, [], threading.Lock(), False
         s.tables = {t: [sum(v * math.sin(2 * math.pi * (k + 1) * i / 1024) for k, v in enumerate(h)) for i in range(1024)] for t, h in s.ONDES.items()}
     def __call__(s, o):
@@ -232,7 +232,7 @@ def main():
             t = Gdk.MemoryTexture.new(l, h, Gdk.MemoryFormat.B8G8R8X8, GLib.Bytes.new(bytes(i.get_data())), i.get_stride())
             snap.append_texture(t, Graphene.Rect().init(0, 0, l / k, h / k))
     def activer(app):
-        f = Gtk.ApplicationWindow(application=app, title="Tetris", default_width=1180, default_height=860)
+        f = Gtk.ApplicationWindow(application=app, title="Dongletris", default_width=1180, default_height=860)
         z = Zone(hexpand=True, vexpand=True); f.set_child(z); tampon = bytearray(); vu = [time.monotonic()]
         def arreter(message):
             print(message, file=sys.stderr); code[0] = 1; app.quit(); return False
@@ -274,7 +274,7 @@ def main():
         GLib.timeout_add(1000, present); f.present()
         if record.v: envoyer(bytes([P_RECORD]) + record.v.to_bytes(4, "little"))
         envoyer(P_OUVRIR)
-    app = Gtk.Application(application_id="local.tetris.bt", flags=Gio.ApplicationFlags.NON_UNIQUE); app.connect("activate", activer)
+    app = Gtk.Application(application_id="io.github.clem_pnt.dongletris", flags=Gio.ApplicationFlags.NON_UNIQUE); app.connect("activate", activer)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (app.quit(), False)[1])
     app.run([])
     try: pr.stdin.close()  # le pont rend la souris puis s'arrête
