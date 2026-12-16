@@ -1,0 +1,9 @@
+[Unit]
+Description=Retire le firmware Tetris si Realtek met le sien a jour
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/tetris-bt/garde.sh
+
+[Install]
+WantedBy=multi-user.target

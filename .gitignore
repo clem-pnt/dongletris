@@ -1,0 +1,9 @@
+build/
+rom/
+tetris
+tests/test
+tests/test_cle
+/tests/test_moteur
+/tetris.log
+/capture-souris.txt
+__pycache__/
