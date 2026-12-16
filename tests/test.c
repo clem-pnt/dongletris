@@ -36,6 +36,16 @@ int main(void)
     u32 avant = e.score; op(&e, TB_CHUTE);
     assert(e.lignes == 12 && e.niveau == 1 && e.score - avant == 1200 + 2 * 16);
     assert(pleines(e.grille) == 1 && lire(e.grille, 0, 19) == 5);
+    /* bonus : quadruple sur quadruple, combo, remise à zéro */
+    for (int k = 0; k < 5; k++) {
+        static const u32 gain[5] = {1200, 1200 + 600 + 50, 40 + 100, 0, 1200};
+        tb_etat q; if (!k) tb_commande(&e, n, 3, r);
+        memset(e.grille, 0, 100); int haut = k == 2 ? 19 : k == 3 ? 20 : 16;
+        for (int y = haut; y < 20; y++) for (int x = 0; x < 9; x++) ecrire(e.grille, x, y, 1);
+        e.piece = 0; e.rot = 1; e.x = 7; e.y = 0; e.lignes = e.niveau = 0; q = e;
+        op(&e, TB_CHUTE); assert(e.score - q.score == gain[k] + 2 * 16);
+        assert(e.combo == (k == 3 ? 0 : k == 4 ? 1 : k + 1) && e.chaine == (k < 2 ? k + 1 : k == 4));
+    }
     /* le fantôme est là où la pièce tombe vraiment */
     for (int g = 0; g < 500; g++) {
         u8 prevu[200], avant[100];

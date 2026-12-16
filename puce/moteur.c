@@ -5,41 +5,32 @@
 #define D_MINUTEUR 0x30 /* + M_... */
 #define D_VUE 0x2F      /* premier rapport de la souris : le menu l'affiche */
 
-static tb_etat etat;
-static u32 record; /* perdu quand la clé est débranchée */
-static u8 ecran, choix, pause, session, prise, quitter, actions;
-static u8 boutons, masque, garde, souris;
-static u8 paquet[TB_PAQUET], numero, effacer, attend, sale;
+static tb_vue jeu; /* record perdu quand la clé est débranchée : le PC le garde */
+static u8 session, quitter, actions, joue; /* joue : musique en cours */
+static u8 boutons, masque, garde;
+static u8 numero, effacer, attend, sale;
 static u8 peint; /* dernier écran dessiné */
 static u8 file[16], debut, nombre, occupe;
 
+/* La mémoire est à zéro : d'office sur le PC, par installer() sur la puce. */
 void tb_init(void)
 {
-    u8 *p = (u8 *)&etat;
-    u32 i;
-    for (i = 0; i < sizeof etat; i++) p[i] = 0;
-    etat.fini = 1; /* pas de partie en cours */
-    record = 0;
-    ecran = choix = pause = session = prise = quitter = actions = 0;
-    boutons = masque = garde = souris = 0;
-    numero = effacer = attend = sale = peint = 0;
-    ecran_neuf();
+    jeu.e.fini = 1; /* pas de partie en cours */
     ecran_partie();
-    debut = nombre = occupe = 0;
 }
 
 /* ---- envoi ---- */
 
 static void entete(u8 *p, u32 num, u32 plus)
 {
-    u32 sc = etat.score;
+    u32 sc = jeu.e.score;
     p[0] = 'T';
     p[1] = 'C';
     p[2] = TB_VERSION;
     p[3] = num;
-    p[4] = plus | (quitter ? F_QUITTER : 0) | (souris ? F_SOURIS : 0) | (prise ? F_PRISE : 0) |
-           (pause ? F_PAUSE : 0) | (etat.fini ? F_FINI : 0) | (session ? F_SESSION : 0);
-    p[5] = ecran;
+    p[4] = plus | (quitter ? F_QUITTER : 0) | (jeu.souris ? F_SOURIS : 0) | (jeu.prise ? F_PRISE : 0) |
+           (jeu.pause ? F_PAUSE : 0) | (jeu.e.fini ? F_FINI : 0) | (session ? F_SESSION : 0);
+    p[5] = jeu.ecran;
     p[6] = actions;
     p[7] = 0;
     p[8] = sc;
@@ -52,10 +43,10 @@ static void envoyer_etat(void)
 {
     u8 p[TB_ETAT];
     entete(p, 0, F_ETAT);
-    p[12] = record;
-    p[13] = record >> 8;
-    p[14] = record >> 16;
-    p[15] = record >> 24;
+    p[12] = jeu.record;
+    p[13] = jeu.record >> 8;
+    p[14] = jeu.record >> 16;
+    p[15] = jeu.record >> 24;
     pf_envoyer(p, TB_ETAT);
 }
 
@@ -63,22 +54,15 @@ static void envoyer_etat(void)
  * et l'USB (16 octets par ms) ne sont jamais saturés. */
 static void peindre(void)
 {
-    tb_vue v;
+    u8 paquet[TB_PAQUET];
     u32 n;
     int encore;
     if (!session || attend || !sale) return;
-    v.e = &etat;
-    v.record = record;
-    v.ecran = ecran;
-    v.choix = choix;
-    v.pause = pause;
-    v.prise = prise;
-    v.souris = souris;
     if (effacer) {
         effacer = numero = 0;
         ecran_neuf();
     }
-    n = ecran_image(&v, paquet, TB_ENTETE, TB_PAQUET, &encore);
+    n = ecran_image(&jeu, paquet, TB_ENTETE, TB_PAQUET, &encore);
     sale = encore;
     entete(paquet, numero, 0);
     numero = numero == 255 ? 1 : numero + 1;
@@ -86,13 +70,27 @@ static void peindre(void)
     attend = pf_minuteur(M_ECRAN, TB_IMAGE_MS) != 0;
 }
 
+static int chanter(void) { return session && jeu.prise && !jeu.muet && !(jeu.ecran == JEU && (jeu.pause || jeu.e.fini)); }
+
+/* Une mesure à la fois ; le minuteur appelle la suivante. Plus vite à chaque niveau. */
+static void orchestre(void)
+{
+    u32 croche = jeu.ecran == JEU ? (jeu.e.niveau < 10 ? 22 - jeu.e.niveau : 12) : 24;
+    joue = chanter();
+    if (joue && !pf_minuteur(M_MUSIQUE, croche * 80)) joue = 0;
+    if (!joue) croche = 0, pf_minuteur(M_MUSIQUE, 0);
+    ecran_musique(croche);
+}
+
 static void dessiner(void)
 {
-    if (ecran != peint) {
-        peint = ecran;
+    if (joue != chanter()) orchestre();
+    if (jeu.ecran != peint) {
+        peint = jeu.ecran;
         effacer = 1;
     }
     sale = 1;
+    ecran_change();
     peindre();
 }
 
@@ -104,9 +102,15 @@ static void redessiner(void)
 
 /* ---- partie ---- */
 
+static void bruit(u32 son, u32 ton)
+{
+    if (jeu.muet < 2) ecran_son(son, ton);
+}
+
 static void jouer(u8 op, int rythme)
 {
-    u8 cmd[3];
+    u8 cmd[3], rot = jeu.e.rot, niveau = jeu.e.niveau, posees = jeu.e.posees;
+    int x = jeu.e.x;
     u32 h;
     cmd[0] = op;
     cmd[1] = cmd[2] = 0;
@@ -114,19 +118,27 @@ static void jouer(u8 op, int rythme)
         h = pf_horloge() * 0x9E3779B1u; /* étale les bits du compteur */
         cmd[1] = h >> 16;
         cmd[2] = h >> 24;
-        pause = 0;
+        jeu.pause = 0;
         ecran_partie();
-        ecran = JEU;
+        jeu.ecran = JEU;
     }
-    tb_commande(&etat, cmd, 3, 0);
-    if (etat.score > record) record = etat.score;
-    if (etat.pleines) ecran_lignes(etat.pleines);
-    if (etat.fini) {
+    tb_commande(&jeu.e, cmd, 3, 0);
+    if (jeu.e.score > jeu.record) jeu.record = jeu.e.score;
+    if (op == TB_NOUVEAU) bruit(SON_NIVEAU, 0);
+    else if (jeu.e.fini) bruit(SON_PERDU, 0);
+    else if (jeu.e.posees == posees) {
+        if (jeu.e.x != x || jeu.e.rot != rot) bruit(SON_BOUGE, jeu.e.rot != rot ? 7 : 0);
+    } else if (!jeu.e.pleines) bruit(SON_POSE, 0);
+    else if (jeu.e.combo && jeu.e.chaine) bruit(SON_TETRIS, jeu.e.chaine > 1 ? 3 : 0);
+    else if (jeu.e.niveau != niveau) bruit(SON_NIVEAU, 0);
+    else bruit(SON_LIGNE, jeu.e.combo < 10 ? jeu.e.combo * 2 - 2 : 18); /* le combo monte */
+    if (jeu.e.pleines) ecran_lignes(&jeu.e);
+    if (jeu.e.fini) {
         pf_minuteur(M_TIC, 0);
         /* les clics lancés juste avant la défaite ne doivent pas quitter l'écran */
         garde = pf_minuteur(M_GARDE, 500) != 0;
     } else if (rythme) { /* relance la chute automatique */
-        pf_minuteur(M_TIC, etat.niveau < 11 ? 800 - etat.niveau * 65u : 80);
+        pf_minuteur(M_TIC, jeu.e.niveau < 11 ? 800 - jeu.e.niveau * 65u : 80);
     }
     dessiner();
 }
@@ -134,19 +146,20 @@ static void jouer(u8 op, int rythme)
 static void suspendre(void)
 {
     pf_minuteur(M_TIC, 0);
-    if (ecran == JEU && !etat.fini) pause = 1;
+    if (jeu.ecran == JEU && !jeu.e.fini) jeu.pause = 1;
 }
 
 static void lacher(void)
 {
-    prise = 0;
+    jeu.prise = 0;
     suspendre();
     dessiner();
 }
 
 static void fermer(void)
 {
-    session = prise = sale = 0;
+    session = jeu.prise = sale = joue = 0;
+    pf_minuteur(M_MUSIQUE, 0);
     suspendre();
 }
 
@@ -159,14 +172,14 @@ static int geste(void)
     return avant;
 }
 
-static void entree(u32 e, int bluetooth)
+static void action(u32 e, int bluetooth)
 {
     int suite;
     if (!session) return;
-    if (!prise) {
+    if (!jeu.prise) {
         /* souris rendue au PC : un clic dans la fenêtre la reprend, sans rien jouer */
         if (bluetooth || e > 2) return;
-        prise = 1;
+        jeu.prise = 1;
         dessiner();
         return;
     }
@@ -174,30 +187,35 @@ static void entree(u32 e, int bluetooth)
     if (e >= 3 && suite) return;
     if (bluetooth) actions++;
 
-    if (ecran == AIDE) {
-        if (e <= 2) ecran = MENU;
-    } else if (ecran == MENU) {
-        if (e == 3) choix = (choix - 1) & 3;
-        else if (e == 4) choix = (choix + 1) & 3;
-        else if (choix == 0) {
+    if (jeu.ecran == AIDE) {
+        if (e <= 2) jeu.ecran = MENU;
+    } else if (jeu.ecran == MENU) {
+        if (e >= 3) {
+            jeu.choix = e == 4 ? (jeu.choix == 4 ? 0 : jeu.choix + 1) : jeu.choix ? jeu.choix - 1 : 4;
+            bruit(SON_BOUGE, 0);
+        }
+        else if (jeu.choix == 0) {
             jouer(TB_NOUVEAU, 1);
             return;
-        } else if (choix == 1) ecran = AIDE;
-        else if (choix == 2) prise = 0;
+        } else if (jeu.choix == 1) jeu.ecran = AIDE;
+        else if (jeu.choix == 2) {
+            jeu.muet = jeu.muet == 2 ? 0 : jeu.muet + 1;
+            bruit(SON_NIVEAU, 0);
+        } else if (jeu.choix == 3) jeu.prise = 0;
         else {
             quitter = 1;
             fermer();
             envoyer_etat();
             return;
         }
-    } else if (etat.fini || pause) {
+    } else if (jeu.e.fini || jeu.pause) {
         if (e == 3) {
-            pause = 0;
-            jouer(etat.fini ? TB_NOUVEAU : TB_LIRE, 1);
+            jeu.pause = 0;
+            jouer(jeu.e.fini ? TB_NOUVEAU : TB_LIRE, 1);
             return;
         }
-        if (e == 2 && !(etat.fini && suite)) ecran = MENU, choix = 0;
-        if (e == 1 && pause && !etat.fini) prise = 0;
+        if (e == 2 && !(jeu.e.fini && suite)) jeu.ecran = MENU, jeu.choix = 0;
+        if (e == 1 && jeu.pause && !jeu.e.fini) jeu.prise = 0;
     } else if (e == 3) {
         suspendre();
     } else {
@@ -212,7 +230,7 @@ static void entree(u32 e, int bluetooth)
 static void executer(u8 op)
 {
     if (op == D_MINUTEUR + M_TIC) {
-        if (ecran == JEU && !pause && !etat.fini) jouer(TB_TIC, 1);
+        if (jeu.ecran == JEU && !jeu.pause && !jeu.e.fini) jouer(TB_TIC, 1);
     } else if (op == D_MINUTEUR + M_GARDE) {
         garde = 0;
     } else if (op == D_MINUTEUR + M_SESSION) {
@@ -220,12 +238,15 @@ static void executer(u8 op)
     } else if (op == D_MINUTEUR + M_ECRAN) {
         attend = 0;
         peindre();
+    } else if (op == D_MINUTEUR + M_MUSIQUE) {
+        orchestre();
+        dessiner();
     } else if (op == P_ETAT) {
         envoyer_etat();
     } else if (op == P_OUVRIR) {
         pf_minuteur(M_TIC, 0);
-        session = prise = 1;
-        quitter = pause = ecran = choix = 0;
+        session = jeu.prise = 1;
+        quitter = jeu.pause = jeu.ecran = jeu.choix = 0;
         pf_minuteur(M_SESSION, TB_SESSION_MS);
         redessiner();
     } else if (op == P_PRESENT) {
@@ -243,13 +264,13 @@ static void executer(u8 op)
     } else if (op == P_REDESSINE) {
         redessiner();
     } else if (op == P_LACHER) {
-        if (prise) lacher();
+        if (jeu.prise) lacher();
     } else if (op == D_VUE) {
         dessiner();
     } else if (op >= D_SOURIS) {
-        entree(op - D_SOURIS, 1);
+        action(op - D_SOURIS, 1);
     } else {
-        entree(op - P_CLIC_G, 0);
+        action(op - P_CLIC_G, 0);
     }
 }
 
@@ -287,7 +308,7 @@ void tb_pc(u8 op)
 /* Avant P_OUVRIR : le menu l'affichera en s'ouvrant. */
 void tb_record(u32 r)
 {
-    if (r > record) record = r;
+    if (r > jeu.record) jeu.record = r;
 }
 
 void tb_echeance(int quel) { deposer(D_MINUTEUR + quel); }
@@ -295,10 +316,10 @@ void tb_echeance(int quel) { deposer(D_MINUTEUR + quel); }
 void tb_souris(u8 *r)
 {
     u32 b = r[0], mol = r[5], front = b & ~boutons;
-    int pris = prise;
+    int pris = jeu.prise;
 
-    if (!souris) {
-        souris = 1;
+    if (!jeu.souris) {
+        jeu.souris = 1;
         deposer(D_VUE);
     }
     boutons = b;

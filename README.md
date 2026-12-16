@@ -48,6 +48,10 @@ Il faut Linux, gcc, `gcc-mipsel-linux-gnu`, Python 3 avec GTK 4 et pycairo, `hci
 - [x] Version 10 sur la vraie clé (2026-12-16) : 174 actions de souris, 1103 paquets d'écran
 - [x] Version 11 : record gardé par le PC et rendu à la clé ; installation permanente
 - [x] Version 11 sur la vraie clé (2026-12-16)
+- [x] Version 12 : combos, quadruples à la suite, sons
+- [x] Version 13 : musique ; essayée sur la vraie clé (2026-12-16)
+- [x] Version 14 : même jeu, 2 Ko de moins
+- [x] Version 14 essayée sur la vraie clé (2026-12-17)
 
 ## Souris lue par la puce
 
@@ -75,10 +79,28 @@ Les paquets (240 octets au plus, toutes les 20 ms) sont numérotés : s'il en ma
 ou si la fenêtre change de taille, le PC redemande tout. Il ne montre un écran neuf
 qu'une fois complet.
 
+## Place dans la puce
+
+Compilation d'un bloc (`puce/tout.c`), options de vitesse coupées (`COMPACT` dans le
+Makefile), textes désignés par un numéro, et objets du dessin sans code de comparaison :
+chacun est écrit en brouillon, et n'est envoyé que si l'empreinte de ses octets a changé.
+La mémoire du jeu est mise à zéro par `installer()`, sauf la section `.garde`.
+
+## Son et bonus
+
+La puce envoie ses notes (`O_SON` : timbre, durée, force, notes) ; `Synthe`, dans
+`pc/fenetre.py`, les joue par `pacat` (paquet pulseaudio-utils ; sans lui, jeu muet).
+Musique : « Korobeïniki », air populaire russe. La puce garde la partition (un octet par
+note) et envoie une mesure à la fois (`O_MUSIQUE`, mélodie et basse) ; un minuteur
+appelle la suivante, plus vite à chaque niveau.
+Combo : 50 points x niveau par pièce d'affilée qui complète des lignes, à partir de la
+deuxième. Quadruple sur quadruple, sans autre ligne entre les deux : 1800 au lieu de 1200.
+
 ## Fenêtre
 
 `pc/fenetre.py` (GTK 4, cairo) tourne sans droits et lance `tetris --pont` (par sudo),
-qui relaie les octets entre elle et la clé. Elle ne choisit que la police.
+qui relaie les octets entre elle et la clé. Elle ne choisit que la police
+et la façon de jouer les notes.
 Pas de `DrawingArea` : il faudrait le module python3-gi-cairo.
 
 ## Installation permanente et mises à jour
@@ -104,7 +126,7 @@ Correctif utilisé : identifiant 2, position 0x3780, 30204 octets.
 - Chargé en RAM à 0x8010a000, fin à 0x801115fc. Code MIPS16e petit-boutiste.
 - DarkFirmware y ajoute 520 octets, jusqu'à 0x80111804.
 - Aucune adresse citée par le correctif entre 0x80111602 et 0x80113ff0, soit
-  environ 10 Ko libres ; la version 11 va jusqu'à 0x801139c0. Rien au-delà de 0x80114000.
+  environ 10 Ko libres ; la version 14 va jusqu'à 0x801136e0, limite 0x80113f00. Rien au-delà de 0x80114000.
 - Le code Realtek borne lui-même la zone correctif + config à 0x80113fff.
 - La config doit rester à 0x801115fc (adresse fixe dans le code Realtek), et le
   noyau écrase les 4 derniers octets du correctif par la version.

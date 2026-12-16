@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Carte graphique de la puce : exécute ses ordres de dessin (voir puce/ecran.h) à la
 taille de la fenêtre et lui transmet les clics. Ne décide ni des couleurs, ni des
-positions, ni des animations.
+positions, ni des animations, ni des notes.
 Usage : fenetre.py [--record FICHIER] commande...   (la commande parle le protocole de 'tetris --pont')"""
-import math, os, subprocess, sys, time
+import array, fcntl, math, os, random, shutil, subprocess, sys, threading, time
 import cairo
 
-VERSION, LARGEUR, HAUTEUR = 11, 240, 176
+VERSION, LARGEUR, HAUTEUR = 14, 240, 176
 P_OUVRIR, P_PRESENT, P_REDESSINE, P_LACHER, P_RECORD = 0x11, 0x12, 0x14, 0x15, 0x16
 P_G, P_D, P_M, P_HAUT, P_BAS = range(0x20, 0x25)
 F_QUITTER, F_PRISE, F_ETAT = 1, 4, 32
-FOND, RECT, CADRE, TEXTE, MOTIF, TAMPON, SERIE, CALQUE, FIN, PALETTE = range(1, 11)
+FOND, RECT, CADRE, TEXTE, MOTIF, TAMPON, SERIE, CALQUE, FIN, PALETTE, SON, MUSIQUE = range(1, 13)
 TAILLES = {FOND: 3, RECT: 10, CADRE: 10, TAMPON: 5, SERIE: 7, CALQUE: 1, FIN: 1}
 POLICE, CUR = "Cantarell", 15
 
@@ -18,7 +18,7 @@ def decouper(p):
     """Suite d'octets -> liste d'ordres. ValueError si elle est coupée ou inconnue."""
     r, i = [], 0
     while i < len(p):
-        try: n = TAILLES.get(p[i]) or {TEXTE: lambda: 6 + p[i + 5], MOTIF: lambda: 3 + p[i + 2], PALETTE: lambda: 2 + 3 * p[i + 1]}[p[i]]()
+        try: n = TAILLES.get(p[i]) or {TEXTE: lambda: 6 + p[i + 5], MOTIF: lambda: 3 + p[i + 2], PALETTE: lambda: 2 + 3 * p[i + 1], SON: lambda: 5 + p[i + 4], MUSIQUE: lambda: 6 + p[i + 5]}[p[i]]()
         except (KeyError, IndexError): raise ValueError("ordre de dessin inconnu")
         if i + n > len(p): raise ValueError("ordre de dessin coupé")
         r.append(p[i:i + n]); i += n
@@ -46,8 +46,88 @@ class Record:
             os.replace(s.nom + ".neuf", s.nom)
         except OSError as x: print("Record non enregistré :", x, file=sys.stderr); s.nom = ""
 
+class Synthe:
+    """Joue les notes de la puce. Le flux audio ne reste ouvert que si le jeu fait du bruit.
+    Les positions sont en échantillons depuis l'ouverture du flux."""
+    HZ, AVANCE, REPOS = 24000, .04, 20
+    ONDES = {0: (1, .25), 1: (1, 0, .33, 0, .17), 2: (1,), 3: (1, .35, .3, .08, .1), 4: (1, .12, .12)}  # force des harmoniques
+    def __init__(s, commande=None):
+        s.commande = commande or (["pacat", "--playback", "--raw", "--format=s16le", f"--rate={s.HZ}", "--channels=1", "--latency-msec=30",
+                                   "--client-name=Tetris", "--stream-name=Tetris"] if shutil.which("pacat") else None)
+        s.cache, s.recus, s.verrou, s.actif = {}, [], threading.Lock(), False
+        s.tables = {t: [sum(v * math.sin(2 * math.pi * (k + 1) * i / 1024) for k, v in enumerate(h)) for i in range(1024)] for t, h in s.ONDES.items()}
+    def __call__(s, o):
+        if not s.commande: return
+        with s.verrou:
+            if s.actif or o[0] == SON or o[5]: s.recus.append(o)
+            if s.recus and not s.actif: s.actif = True; threading.Thread(target=s.flux, daemon=True).start()
+    def note(s, timbre, hauteur, duree, force):
+        """Une note, qui résonne un peu après sa durée (en centièmes de seconde)."""
+        cle = timbre, hauteur, duree, force
+        if cle in s.cache: return s.cache[cle]
+        if len(s.cache) > 400: s.cache.clear()
+        l = int(s.HZ * (duree + (max(5, duree * 2.5) if timbre < 3 else 5)) / 100); pas = 440 * 2 ** ((hauteur - 69) / 12) * 1024 / s.HZ
+        tab, ph, env, alea = s.tables[timbre], 0.0, force * 45.0, random.Random(1)
+        chute = math.exp((-5 if timbre < 3 else -2.2) / l); r = array.array("f", bytes(4 * l))
+        for i in range(l):
+            if timbre == 2:  # sourd : démarre plus aigu, avec un souffle
+                t = i / s.HZ; ph += pas * (1 + 1.5 * math.exp(-t * 60)); r[i] = env * (tab[int(ph) & 1023] + .3 * alea.uniform(-1, 1) * math.exp(-t * 120))
+            else: ph += pas; r[i] = env * tab[int(ph) & 1023]
+            env *= chute
+        for i in range(min(60, l)): r[i] *= i / 60
+        for i in range(min(240, l)): r[l - 1 - i] *= i / 240
+        s.cache[cle] = r; return r
+    def placer(s, o, voix, fins, ici):
+        """Ajoute les notes d'un ordre à voix : [début, musique ?, paramètres, échantillons]."""
+        c = s.HZ / 100
+        if o[0] == SON:
+            for k, h in enumerate(o[5:]): voix.append([ici + int(k * o[2] * c), False, (o[1], h, o[2], o[3]), None])
+        elif not o[5]:  # silence : on éteint en 10 ms
+            fins.clear()
+            for v in [v for v in voix if v[1]]:
+                voix.remove(v); i = ici - v[0]
+                if v[3] and 0 <= i < len(v[3]): voix.append([ici, False, None, array.array("f", (x * (1 - k / 240) for k, x in enumerate(v[3][i:i + 240])))])
+        else:
+            t = fins.get(o[1], 0)
+            if not ici <= t < ici + s.HZ: t = ici  # première mesure, ou en retard
+            for n in o[6:]:
+                d = (n >> 4) * o[2]
+                if n & 15: voix.append([t, True, (o[1], o[4] + (n & 15), d, o[3]), None])
+                t += int(d * c)
+            fins[o[1]] = t
+    def flux(s):
+        try:
+            p = subprocess.Popen(s.commande, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+            fcntl.fcntl(p.stdin, 1031, 4096)  # F_SETPIPE_SZ : jamais plus de 85 ms en attente
+        except OSError: s.commande = None; return
+        t0 = dernier = time.monotonic(); ecrit = 0; voix, fins = [], {}
+        try:
+            while True:
+                t = time.monotonic(); n = int((t - t0 + s.AVANCE) * s.HZ) - ecrit
+                if n > s.HZ // 5: t0 += (n - s.HZ // 10) / s.HZ; n = s.HZ // 10  # on a pris du retard : on décale
+                with s.verrou:
+                    recus, s.recus = s.recus, []
+                    if recus or voix: dernier = t
+                    elif t - dernier > s.REPOS: s.actif = False; break
+                for o in recus: s.placer(o, voix, fins, ecrit)
+                if n > 0:
+                    m = [0.0] * n
+                    for v in voix:
+                        if v[0] >= ecrit + n: continue
+                        if v[3] is None: v[3] = s.note(*v[2])
+                        i = ecrit - v[0]; j = max(0, -i)
+                        for k, x in enumerate(v[3][max(0, i):i + n], j): m[k] += x
+                    ecrit += n; voix = [v for v in voix if v[3] is None or v[0] + len(v[3]) > ecrit]
+                    p.stdin.write(array.array("h", (max(-32767, min(32767, int(x))) for x in m)).tobytes())
+                time.sleep(.01)
+        except OSError:  # plus de serveur de son : on réessaiera au prochain bruit
+            with s.verrou: s.actif, s.recus = False, []
+        try: p.stdin.close(); p.wait(2)
+        except (OSError, subprocess.TimeoutExpired): p.kill()
+
 class Ecran:
-    def __init__(s, l=1180, h=860):
+    def __init__(s, l=1180, h=860, son=lambda o: None):
+        s.son = son
         s.palette, s.motifs, s.images = [(0, 0, 0)] * 16, {}, {}
         s.attendu, s.etat, s.calque, s.en_calque = -1, bytes(12), [], None
         s.neuf = None; s.taille(l, h); s.base = s.surface()
@@ -71,7 +151,8 @@ class Ecran:
         if p[3] == 0: s.neuf = s.surface(); s.en_calque = None
         s.attendu = 1 if p[3] == 255 else p[3] + 1; montrer = False
         for o in decouper(p[12:]):
-            if o[0] == CALQUE: s.en_calque = []
+            if o[0] in (SON, MUSIQUE): s.son(o)
+            elif o[0] == CALQUE: s.en_calque = []
             elif o[0] == FIN:  # tout est prêt : on montre d'un coup
                 s.calque, s.en_calque, montrer = s.en_calque or [], None, True
                 if s.neuf: s.base, s.neuf = s.neuf, None
@@ -131,7 +212,7 @@ def main():
     if len(sys.argv) < 2: sys.exit(__doc__)
     a = sys.argv[1:]; record = Record(a[1] if a[0] == "--record" else "")
     if a[0] == "--record": a = a[2:]
-    e = Ecran(); code = [0]
+    e = Ecran(son=Synthe()); code = [0]
     pr = subprocess.Popen(a, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
     def envoyer(op):
         try: pr.stdin.write(bytes([op]) if isinstance(op, int) else op)

@@ -73,6 +73,7 @@ static void apparaitre(tb_etat *e)
 static void verrouiller(tb_etat *e)
 {
     int x, y, dest = TB_H - 1, n;
+    u32 gain;
     poser(e, e->grille, e->y, e->piece + 1);
     e->posees++;
     for (y = TB_H - 1; y >= 0; y--) {
@@ -90,7 +91,14 @@ static void verrouiller(tb_etat *e)
     n = dest + 1;
     for (x = 0; x < n * (TB_L / 2); x++) e->grille[x] = 0;
 
-    e->score += points[n] * (e->niveau + 1u);
+    if (!n) e->combo = 0;
+    else {
+        gain = points[n] + e->combo * 50u;
+        if (n < 4) e->chaine = 0;
+        else if (e->chaine++) gain += 600; /* quadruple sur quadruple : moitié en plus */
+        e->combo++;
+        e->score += gain * (e->niveau + 1u);
+    }
     for (; n; n--) {
         e->lignes++;
         /* Niveau suivant toutes les 10 lignes, sans division. */

@@ -25,6 +25,8 @@ typedef struct {
     u8 sac, piece, rot, suivante, niveau, fini;
     s8 x, y;
     u8 posees; /* compteur de pièces posées */
+    u8 combo;  /* pièces d'affilée qui ont complété des lignes */
+    u8 chaine; /* quadruples d'affilée, sans autre ligne entre eux */
     u8 grille[TB_L * TB_H / 2];
 } tb_etat;
 

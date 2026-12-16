@@ -16,17 +16,20 @@ typedef void (*rappel)(int minuteur, u32 arg);
 #define rom_irq_couper   ((u32 (*)(void))0x80009104)
 #define rom_irq_remettre ((void (*)(u32 avant))0x80009120)
 
-/* Table des tâches de la puce : relue à chaque message, tâches jamais préemptées. */
-typedef struct { u32 a, b; u16 type; } message;
-typedef void (*tache)(message *m);
+/* Table des tâches de la puce : relue à chaque msg_rom, tâches jamais préemptées. */
+typedef struct { u32 a, b; u16 type; } msg_rom;
+typedef void (*tache)(msg_rom *m);
 #define TACHE3 (*(volatile tache *)0x8012aeb0)
 #define TACHE4 (*(volatile tache *)0x8012aebc)
 #define LE_TETE    (*(u8 *volatile *)(0x8012382c + 5208)) /* paquets Low Energy reçus */
 #define LE_ANNONCE (*(volatile u8 *)(0x8012382c + 5217))
 #define PAR_TACHE4 (*(volatile u8 *)(0x80120070 + 230) & 1)
 
-static tache origine3, origine4;
-static gestionnaire origine;
+/* Gardés si le firmware repasse par installer() : voir lien.ld. */
+#define GARDE __attribute__((section(".garde")))
+static GARDE tache origine3, origine4;
+static GARDE gestionnaire origine;
+extern u32 zero_debut[], fin[];
 static volatile int minuteurs[M_NB]; /* -1 : pas encore créé */
 
 u32 pf_horloge(void) { return rom_horloge(); }
@@ -70,12 +73,12 @@ static void lire_paquets(void)
 }
 
 /* Selon un réglage de la puce, les paquets partent de la tâche 3 ou de la 4. */
-static void crochet3(message *m)
+static void crochet3(msg_rom *m)
 {
     if (m->type == 406 && !PAR_TACHE4) lire_paquets();
     origine3(m);
 }
-static void crochet4(message *m)
+static void crochet4(msg_rom *m)
 {
     if (m->type == 1109 && PAR_TACHE4) lire_paquets();
     origine4(m);
@@ -93,9 +96,11 @@ static u32 crochet(u8 *cmd, u8 *statut, u8 *reponse)
     return origine(cmd, statut, reponse);
 }
 
-void installer(void)
+__attribute__((externally_visible)) void installer(void)
 {
     int i;
+    u32 *p;
+    for (p = zero_debut; p < fin; p++) *p = 0;
     tb_init();
     for (i = 0; i < M_NB; i++) minuteurs[i] = -1;
     if (TACHE3 && TACHE3 != crochet3) {

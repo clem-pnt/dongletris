@@ -14,7 +14,7 @@ enum { P_ETAT = 0x10, P_OUVRIR, P_PRESENT, P_FERMER, P_REDESSINE, P_LACHER,
  *  7 zéro  8-11 score  12... ordres de dessin (ecran.h), toujours entiers
  * Numéro 0 : début d'un écran neuf ; ensuite 1 à 255 puis 1. Un trou = P_REDESSINE.
  * F_ETAT : simple réponse à P_ETAT ou P_PRESENT, sans ordre ni numéro ; 12-15 record. */
-#define TB_VERSION 11
+#define TB_VERSION 14
 #define TB_ENTETE 12
 #define TB_ETAT 16
 #define TB_PAQUET 240 /* la ROM envoie elle-même des événements de 248 octets */
@@ -25,7 +25,7 @@ enum { MENU, AIDE, JEU };
 /* Sans P_PRESENT pendant ce délai, la puce met en pause et rend la souris au PC. */
 #define TB_SESSION_MS 3000
 
-enum { M_TIC, M_GARDE, M_SESSION, M_ECRAN, M_NB };
+enum { M_TIC, M_GARDE, M_SESSION, M_ECRAN, M_MUSIQUE, M_NB };
 void tb_init(void);
 void tb_pc(u8 op);           /* commande du PC ; les autres valeurs sont ignorées */
 void tb_record(u32 r);       /* record gardé par le PC : repris s'il est meilleur */

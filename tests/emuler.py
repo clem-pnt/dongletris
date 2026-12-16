@@ -28,8 +28,8 @@ assert orig[:0x14] == neuf[:0x14] and orig[0x16:0x3780] == neuf[0x16:0x3780] and
 assert rom[0x10A000:0x10A000 + 30200] == p0[:30200], "mem.bin ne correspond pas à ce firmware"
 sym = {l.split()[2]: int(l.split()[0], 16) for l in subprocess.run(["nm", rep + "/image.elf"],
        capture_output=True, text=True).stdout.splitlines()}
-DEB, FIN, SONNERIE, ECHEANCE = sym["entree"], sym["fin"], sym["sonnerie"], sym["tb_echeance"]
-BSS = min(int(l.split()[0], 16) for l in subprocess.run(["nm", rep + "/image.elf"], capture_output=True, text=True).stdout.splitlines() if l.split()[1] in "bB")
+DEB, FIN, SONNERIE = sym["entree"], sym["fin"], sym["sonnerie"]
+BSS = sym["origine"]  # début de nos variables, voir puce/lien.ld
 print(f"chargement : {len(p1)} octets, {len(p1)//252+1} blocs ; RAM jusqu'à {FIN:#x} (limite 0x80113fff)")
 
 mu = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 | UC_MODE_LITTLE_ENDIAN)
@@ -78,7 +78,7 @@ def code(u, a, n, _):
         else: evts.append((R(UC_MIPS_REG_4), bytes(u.mem_read(R(UC_MIPS_REG_5) & 0xFFFFFFFF, R(UC_MIPS_REG_6)))))
         for r in (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25):
             u.reg_write(UC_MIPS_REG_0 + r, 0xDEAD0000 + r)
-    if a == ECHEANCE: sonnes.append(R(UC_MIPS_REG_4))
+    if a == SONNERIE: sonnes.append([lire32(sym["minuteurs"] + 4 * q) for q in range(5)].index(R(UC_MIPS_REG_4) & 0xFFFFFFFF))
     if a in reportes: acces(u, a, reportes[a])
     if a < BASE: rom_vues.add(a & ~0xFF)
     # durée avec interruptions coupées
@@ -128,7 +128,7 @@ print("installation : ok, rejouable")
 ref = ctypes.CDLL("./" + rep + "/ref.so"); ref.tb_init()
 g = lambda n: ctypes.c_uint32.in_dll(ref, n)
 PAQUETS, TAILLES = ((ctypes.c_uint8 * 240) * 64).in_dll(ref, "ref_paquets"), (ctypes.c_uint32 * 64).in_dll(ref, "ref_tailles")
-REF_MS = (ctypes.c_uint32 * 4).in_dll(ref, "ref_ms")
+REF_MS = (ctypes.c_uint32 * 5).in_dll(ref, "ref_ms")
 def ref_fait(f, *a):
     n = g("ref_nb").value; f(*a); m = g("ref_nb").value; assert m - n < 64
     return [bytes(PAQUETS[i & 63][:TAILLES[i & 63]]) for i in range(n, m)]
@@ -142,7 +142,7 @@ def verifier(att):
     recu = [e for c, e in evts]; assert recu == att, (recu, att)
     assert all(c == 0xFF for c, e in evts)
     if recu: dernier = recu[-1]
-    for q in range(4):
+    for q in range(5):
         t = minuteur(q); m = REF_MS[q]
         # un minuteur relancé repart de son délai ; sinon il s'écoule
         if (t is None) != (m == 0): raise AssertionError((q, t, m))
@@ -258,6 +258,25 @@ for k in range(5000):
 print(f"usage au hasard : {rapports} rapports de souris, {tics} chutes, {paquets}+ paquets identiques au PC, {len(vus)} états vus, plus gros paquet {gros}")
 for par4 in (0, 1):     # mauvais message, ou liste pas encore annoncée : rien n'est lu
     p = rapport(7, 1); assert souris([p], par4, 400, 1106) == [p] and souris([p], par4, annonce=0) == [p] and not evts
+
+# 3 bis. lignes complétées : même grille truquée des deux côtés (éclair, bonus, sons)
+OFFS = {l.split()[2]: int(l.split()[0], 16) for l in subprocess.run(["nm", rep + "/ref.so"], capture_output=True, text=True).stdout.splitlines() if len(l.split()) == 3}
+ETAT = ctypes.cast(ref.tb_init, ctypes.c_void_p).value - OFFS["tb_init"] + OFFS["jeu"]
+TAILLE = 4 * ((4 + 4 + 2 + 2 + 6 + 2 + 3 + 100 + 3) // 4)
+assert ctypes.string_at(ETAT, TAILLE) == bytes(mu.mem_read(sym["jeu"], TAILLE))
+pc(0x11); calme(); pc(0x20); calme(); sons_vus = set()
+for h_ in (4, 4, 4, 1, 2, 4, 3):
+    for _ in range(25): centieme()
+    pc(0x12); z = bytearray(ctypes.string_at(ETAT, TAILLE))
+    z[13], z[14], z[18], z[19] = 0, 1, 7, 0  # pièce I debout, colonne 9 (voir tb_etat)
+    z[23:123] = bytes(100)
+    for y in range(20 - h_, 20): z[23 + y * 5:28 + y * 5] = b"\x11" * 4 + b"\x01"
+    ctypes.memmove(ETAT, bytes(z), TAILLE); mu.mem_write(sym["jeu"], bytes(z))
+    l0 = struct.unpack_from("<H", z, 8)[0]; pc(0x24)
+    for _ in range(130): centieme()
+    assert struct.unpack("<H", mu.mem_read(sym["jeu"] + 8, 2))[0] == l0 + h_
+    pc(0x12)
+print("lignes complétées, bonus et éclats : identiques au PC")
 
 # 4. interruptions à un instant quelconque : un minuteur pendant une commande, et l'inverse
 def mode():
