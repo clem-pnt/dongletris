@@ -22,6 +22,7 @@ enum {
                  * précédente du même timbre. Croche en centièmes de seconde. Note : durée
                  * en croches x 16 + demi-tons au-dessus de la base, 0 = silence.
                  * n = 0 : arrêter la musique */
+    O_ANNONCE,  /* n lettres...  nom à diffuser en Bluetooth ; n = 0 : rien */
 };
 #define O_CUR 15
 #define ECRAN_LARGEUR 240
@@ -33,6 +34,7 @@ typedef struct {
     u32 record;
     u8 ecran, choix, pause, prise, souris;
     u8 muet; /* 1 sans musique, 2 sans rien */
+    u8 annonce; /* record diffusé autour de la clé ; éteint au départ */
 } tb_vue;
 
 void ecran_neuf(void);                /* le PC a tout perdu : on recommence */

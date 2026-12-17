@@ -6,11 +6,11 @@ Usage : fenetre.py [--record FICHIER] commande...   (la commande parle le protoc
 import array, fcntl, math, os, random, shutil, subprocess, sys, threading, time
 import cairo
 
-VERSION, LARGEUR, HAUTEUR = 15, 240, 176
+VERSION, LARGEUR, HAUTEUR = 16, 240, 176
 P_OUVRIR, P_PRESENT, P_REDESSINE, P_LACHER, P_RECORD = 0x11, 0x12, 0x14, 0x15, 0x16
 P_G, P_D, P_M, P_HAUT, P_BAS = range(0x20, 0x25)
 F_QUITTER, F_PRISE, F_ETAT = 1, 4, 32
-FOND, RECT, CADRE, TEXTE, MOTIF, TAMPON, SERIE, CALQUE, FIN, PALETTE, SON, MUSIQUE = range(1, 13)
+FOND, RECT, CADRE, TEXTE, MOTIF, TAMPON, SERIE, CALQUE, FIN, PALETTE, SON, MUSIQUE, ANNONCE = range(1, 14)
 TAILLES = {FOND: 3, RECT: 10, CADRE: 10, TAMPON: 5, SERIE: 7, CALQUE: 1, FIN: 1}
 POLICE, CUR = "Cantarell", 15
 
@@ -18,7 +18,7 @@ def decouper(p):
     """Suite d'octets -> liste d'ordres. ValueError si elle est coupée ou inconnue."""
     r, i = [], 0
     while i < len(p):
-        try: n = TAILLES.get(p[i]) or {TEXTE: lambda: 6 + p[i + 5], MOTIF: lambda: 3 + p[i + 2], PALETTE: lambda: 2 + 3 * p[i + 1], SON: lambda: 5 + p[i + 4], MUSIQUE: lambda: 6 + p[i + 5]}[p[i]]()
+        try: n = TAILLES.get(p[i]) or {TEXTE: lambda: 6 + p[i + 5], MOTIF: lambda: 3 + p[i + 2], PALETTE: lambda: 2 + 3 * p[i + 1], SON: lambda: 5 + p[i + 4], MUSIQUE: lambda: 6 + p[i + 5], ANNONCE: lambda: 2 + p[i + 1]}[p[i]]()
         except (KeyError, IndexError): raise ValueError("ordre de dessin inconnu")
         if i + n > len(p): raise ValueError("ordre de dessin coupé")
         r.append(p[i:i + n]); i += n
@@ -125,9 +125,49 @@ class Synthe:
         try: p.stdin.close(); p.wait(2)
         except (OSError, subprocess.TimeoutExpired): p.kill()
 
+class Annonce:
+    """Diffuse par Bluetooth le nom choisi par la puce, en passant par BlueZ : il gère déjà la
+    radio de la clé. BlueZ arrête tout seul si la fenêtre se ferme ou plante."""
+    XML = """<node><interface name="org.bluez.LEAdvertisement1"><method name="Release"/><property name="Type" type="s" access="read"/>
+        <property name="LocalName" type="s" access="read"/><property name="Discoverable" type="b" access="read"/></interface></node>"""
+    GERANT = "org.bluez.LEAdvertisingManager1"
+    def __init__(s, bus=None): s.bus, s.voulu, s.actuel, s.occupe, s.n, s.cle, s.objet = bus, "", "", False, 0, None, 0
+    def __call__(s, nom): s.voulu = nom; s.avancer()
+    def appel(s, chemin, interface, methode, args, suite):
+        from gi.repository import Gio, GLib
+        def fini(bus, r):
+            try: v = bus.call_finish(r)
+            except GLib.Error as x: print("Annonce Bluetooth :", x.message, file=sys.stderr); v = None
+            suite(v)
+        s.bus.call("org.bluez", chemin, interface, methode, args, None, Gio.DBusCallFlags.NONE, 10000, None, fini)
+    def avancer(s):
+        """Une seule demande à la fois ; à la fin de chacune, on regarde si la puce a changé d'avis."""
+        from gi.repository import Gio, GLib
+        if s.occupe or s.voulu == s.actuel: return
+        try: s.bus = s.bus or Gio.bus_get_sync(Gio.BusType.SYSTEM)
+        except GLib.Error as x: print("Annonce Bluetooth :", x.message, file=sys.stderr); s.actuel = s.voulu; return
+        s.occupe = True; chemin = f"/dongletris/annonce{s.n}"
+        def suite(nom): s.occupe, s.actuel = False, nom; s.avancer()
+        if s.objet:  # retirer l'ancienne d'abord
+            def retiree(_): s.bus.unregister_object(s.objet); s.objet = 0; suite("")
+            return s.appel(s.cle, s.GERANT, "UnregisterAdvertisement", GLib.Variant("(o)", (chemin,)), retiree)
+        nom = s.voulu
+        def trouvee(v):
+            cles = sorted(c for c, i in v.unpack()[0].items() if s.GERANT in i) if v else []
+            if not cles: return suite(nom)  # pas de Bluetooth : on n'insiste pas
+            s.cle = cles[0]; s.n += 1; ici = f"/dongletris/annonce{s.n}"
+            valeurs = {"Type": GLib.Variant("s", "peripheral"), "LocalName": GLib.Variant("s", nom), "Discoverable": GLib.Variant("b", True)}
+            def methode(bus, qui, chemin, interface, m, args, rep): rep.return_value(None)
+            s.objet = s.bus.register_object(ici, Gio.DBusNodeInfo.new_for_xml(s.XML).interfaces[0], methode, lambda b, q, c, i, p: valeurs[p], None)
+            def lancee(v):
+                if v is None: s.bus.unregister_object(s.objet); s.objet = 0
+                suite(nom)
+            s.appel(s.cle, s.GERANT, "RegisterAdvertisement", GLib.Variant("(oa{sv})", (ici, {})), lancee)
+        s.appel("/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", None, trouvee)
+
 class Ecran:
-    def __init__(s, l=1180, h=860, son=lambda o: None):
-        s.son = son
+    def __init__(s, l=1180, h=860, son=lambda o: None, annonce=lambda nom: None):
+        s.son, s.annonce = son, annonce
         s.palette, s.motifs, s.images = [(0, 0, 0)] * 16, {}, {}
         s.attendu, s.etat, s.calque, s.en_calque = -1, bytes(12), [], None
         s.neuf = None; s.taille(l, h); s.base = s.surface()
@@ -152,6 +192,7 @@ class Ecran:
         s.attendu = 1 if p[3] == 255 else p[3] + 1; montrer = False
         for o in decouper(p[12:]):
             if o[0] in (SON, MUSIQUE): s.son(o)
+            elif o[0] == ANNONCE: s.annonce(o[2:].decode("latin-1"))
             elif o[0] == CALQUE: s.en_calque = []
             elif o[0] == FIN:  # tout est prêt : on montre d'un coup
                 s.calque, s.en_calque, montrer = s.en_calque or [], None, True
@@ -212,7 +253,7 @@ def main():
     if len(sys.argv) < 2: sys.exit(__doc__)
     a = sys.argv[1:]; record = Record(a[1] if a[0] == "--record" else "")
     if a[0] == "--record": a = a[2:]
-    e = Ecran(son=Synthe()); code = [0]
+    e = Ecran(son=Synthe(), annonce=Annonce()); code = [0]
     pr = subprocess.Popen(a, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
     def envoyer(op):
         try: pr.stdin.write(bytes([op]) if isinstance(op, int) else op)

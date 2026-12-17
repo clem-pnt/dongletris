@@ -21,6 +21,7 @@ static struct { int m, x, y, c; } calq[64]; static int nb_calq, eclats, flashs;
 static int attendu = -1, perdre;
 static u32 lus;
 static int chante, tempo, mesures; static u32 partition;
+static char annonce[32];
 static int bruits, dernier_son; /* première note du dernier son */
 static u8 der[TB_ENTETE], r[7];
 static void peint_zone(int x, int y, int l, int h, u32 e, int opaque)
@@ -69,6 +70,7 @@ static void executer_ordres(const u8 *p, u32 n)
             assert(d == (q[5] ? 8 : 0) && (q[5] > 0) == (q[2] > 0)); chante = q[5] > 0; tempo = q[2];
             if (q[1] == 3) { mesures += chante; for (int k = 0; k < q[5]; k++) partition = partition * 31 + q[6 + k]; }
             break; }
+        case O_ANNONCE: t = 2 + q[1]; assert(!en_calque && q[1] <= 24); memcpy(annonce, q + 2, q[1]); annonce[q[1]] = 0; break;
         default: t = 1; assert(!"ordre inconnu");
         }
         assert(i + t <= n);
@@ -123,11 +125,14 @@ int main(void)
     partition = 0; for (int k = 0; k < 24; k++) sonner(M_MUSIQUE), finir();
     air1 = partition; partition = 0; for (int k = 0; k < 24; k++) sonner(M_MUSIQUE), finir();
     assert(partition == air1);
+    /* annonce du record : éteinte au départ, 26 lettres au plus */
+    assert(!annonce[0]); cran(-1); assert(choisi("Annonce radio : non")); clic(1); assert(choisi("Annonce radio : oui") && !strcmp(annonce + 6, " record 0") && voit("Nom diffus"));
+    record = ~0u; pc(P_REDESSINE); assert(strlen(annonce) == 24); record = 0; clic(1); assert(!annonce[0] && choisi("Annonce radio : non")); clic(1);
     cran(-1); assert(choisi("Rendre la souris")); clic(1);
     assert(voit("Souris rendue") && !(der[4] & F_PRISE) && !chante && !ref_ms[M_MUSIQUE]);
     clic(1); bt(1, 0); PC(1, 0); bt(0, 3); PC(0, 3); assert(voit("Souris rendue"));  /* tout va au PC */
     pc(P_HAUT); assert(voit("Souris rendue")); pc(P_CLIC_G); assert(!voit("Souris rendue") && choisi("Rendre la souris"));
-    cran(1); cran(1); cran(1); assert(choisi("Jouer"));
+    cran(1); cran(1); cran(1); cran(1); assert(choisi("Jouer"));
 
     /* partie */
     clic(1); assert(voit("Suivante") && nb_series == 40 && nb_calq == 8 && calq[0].m == FANTOME && calq[4].m == BLOC && ref_ms[M_TIC] == 800 && chante); sonner(M_MUSIQUE); finir(); assert(tempo == 22 && ref_ms[M_MUSIQUE] == 1760);
@@ -152,7 +157,7 @@ int main(void)
 
     /* défaite : les clics de la bagarre ne quittent pas l'écran, puis rejouer */
     while (!(der[4] & F_FINI)) { bt(0, -1); if (!(der[4] & F_FINI)) calme(); }
-    bt(4, 0); bt(0, 0); bt(0, 1); finir(); assert(voit("Perdu !") && !chante); calme();
+    bt(4, 0); bt(0, 0); bt(0, 1); finir(); assert(voit("Perdu !") && !chante); calme(); assert(record && atoi(annonce + 14) == (int)record);
     cran(1); assert(!voit("Perdu !") && ref_ms[M_TIC]); cran(1); clic(4); assert(choisi("Jouer") && !exact("0"));
     assert(!ref_ms[M_TIC]);
 

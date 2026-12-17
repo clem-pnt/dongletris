@@ -13,6 +13,11 @@ typedef void (*rappel)(int minuteur, u32 arg);
 #define rom_min_demarrer ((u32 (*)(int minuteur, u32 ms))0x80009a6d)
 #define rom_min_arreter  ((u32 (*)(int minuteur))0x80009a31)
 #define rom_horloge      ((u32 (*)(void))0x800096ad)
+/* Registre choisi par le premier (1 : horloge, 5 : hasard), lu dans les deux autres. */
+#define CHOIX (*(volatile u16 *)0xb6001084)
+#define LU_BAS (*(volatile u16 *)0xb6001086)
+#define LU_HAUT (*(volatile u16 *)0xb6001088)
+
 #define rom_irq_couper   ((u32 (*)(void))0x80009104)
 #define rom_irq_remettre ((void (*)(u32 avant))0x80009120)
 
@@ -33,6 +38,16 @@ extern u32 zero_debut[], fin[];
 static volatile int minuteurs[M_NB]; /* -1 : pas encore créé */
 
 u32 pf_horloge(void) { return rom_horloge(); }
+u32 pf_adresse(void) { return *(volatile u32 *)0x80120470; } /* 4 derniers octets de l'adresse Bluetooth */
+u32 pf_hasard(void) /* comme la commande LE Rand de la ROM */
+{
+    u32 v = rom_irq_couper(), h;
+    CHOIX = 5;
+    h = LU_BAS;
+    h |= (u32)LU_HAUT << 16;
+    rom_irq_remettre(v);
+    return h;
+}
 u32 pf_verrouiller(void) { return rom_irq_couper(); }
 void pf_deverrouiller(u32 avant) { rom_irq_remettre(avant); }
 void pf_envoyer(const u8 *p, u32 taille) { rom_evenement(0xFF, p, taille); }

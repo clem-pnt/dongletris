@@ -69,7 +69,7 @@ mu.mem_write(EVT, struct.pack("<HH", 0xE820, 0x6500))
 mu.mem_write(JOURNAL, struct.pack("<HH", 0xE820, 0x6500))
 SAUVES = [UC_MIPS_REG_16 + i for i in range(8)] + [UC_MIPS_REG_30]
 evts, mauvais, rom_vues, sonnes = [], [], set(), []
-st = {"n": 0, "pile": PILE, "pile_base": PILE, "irq": 1, "coupe": 0, "pire_coupe": 0, "saut": False}
+st = {"n": 0, "pile": PILE, "pile_base": PILE, "irq": 1, "coupe": 0, "pire_coupe": 0, "hasard": 0, "saut": False}
 R = mu.reg_read
 def code(u, a, n, _):
     st["n"] += 1; st["pc"] = a
@@ -92,6 +92,7 @@ def code(u, a, n, _):
 def ecrit(u, t, a, n, v, _):
     a &= 0xFFFFFFFF
     if st["pile_base"] - 0x800 <= a < st["pile_base"] + 0x40: st["pile"] = min(st["pile"], a); return
+    if a == 0xB6001084 and v == 5 and n == 2 and not st["irq"]: st["hasard"] += 1; return
     pc = st["pc"]  # lire PC ici dérègle Unicorn dans les instructions suivant un saut
     if DEB <= pc < FIN and not (BSS & ~63 <= a < FIN or a in (SLOT, 0x8012AEB0, 0x8012AEBC) or 0x80133000 <= a < 0x80134000 or a < 0x80132A14 and a >= STATUT):
         mauvais.append(("écriture", hex(pc), hex(a)))
@@ -277,6 +278,7 @@ for h_ in (4, 4, 4, 1, 2, 4, 3):
     assert struct.unpack("<H", mu.mem_read(sym["jeu"] + 8, 2))[0] == l0 + h_
     pc(0x12)
 print("lignes complétées, bonus et éclats : identiques au PC")
+assert st["hasard"] > 1000; print("générateur de hasard matériel :", st["hasard"], "lectures")
 
 # 4. interruptions à un instant quelconque : un minuteur pendant une commande, et l'inverse
 def mode():

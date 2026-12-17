@@ -20,7 +20,7 @@ graphique : il exécute les ordres de dessin de la puce et transmet les clics qu
 
 Télécharge le `.deb` depuis la [page des versions](https://github.com/clem-pnt/dongletris/releases), puis :
 
-    sudo apt install ./dongletris_15_amd64.deb
+    sudo apt install ./dongletris_16_amd64.deb
 
 Puis l'icône du jeu. Au premier lancement, il demande l'accord et le mot de passe pour
 s'installer sur la clé ; ensuite, plus de mot de passe. `sudo apt remove dongletris`
@@ -32,7 +32,7 @@ Il faut Linux, gcc, `gcc-mipsel-linux-gnu`, Python 3 avec GTK 4 et pycairo.
 
     make tetris && ./jouer.sh --simu   # sans la clé
     make firmware && ./jouer.sh        # sur la clé
-    make paquet                        # build/dongletris_15_amd64.deb
+    make paquet                        # build/dongletris_16_amd64.deb
 
 ## Fichiers
 
@@ -68,6 +68,8 @@ Il faut Linux, gcc, `gcc-mipsel-linux-gnu`, Python 3 avec GTK 4 et pycairo.
 - [x] Version 14 essayée sur la vraie clé (2026-12-17)
 - [x] Version 15 : le jeu s'appelle Dongletris ; paquet `.deb`
 - [x] Version 15 essayée sur la vraie clé, installée par le paquet (2026-12-17)
+- [x] Version 16 : hasard matériel, record annoncé par Bluetooth
+- [x] Version 16 essayée sur la vraie clé, annonce vue par un téléphone (2026-12-17)
 
 ## Souris lue par la puce
 
@@ -112,6 +114,17 @@ appelle la suivante, plus vite à chaque niveau.
 Combo : 50 points x niveau par pièce d'affilée qui complète des lignes, à partir de la
 deuxième. Quadruple sur quadruple, sans autre ligne entre les deux : 1800 au lieu de 1200.
 
+## Hasard et annonce
+
+À chaque coup, le tirage des pièces est brassé avec le générateur de hasard matériel de la
+puce (registre 0xb6001084 : 5, lu en 0xb6001086 et 0xb6001088, comme la commande LE Rand de
+la ROM) et avec l'instant d'arrivée de chaque message radio de la souris.
+
+« Annonce radio » (éteinte par défaut) diffuse « Pseudo record N » : tout appareil Bluetooth
+à portée peut le lire. Le pseudo, trois syllabes, est calculé par la puce à partir de son
+adresse Bluetooth (0x80120470). Elle décide du nom et du moment (`O_ANNONCE`) ; la fenêtre
+le confie à BlueZ, qui gère déjà la radio de la clé. Tout s'arrête avec la fenêtre.
+
 ## Fenêtre
 
 `pc/fenetre.py` (GTK 4, cairo) tourne sans droits et lance `tetris --pont` (par sudo),
@@ -146,7 +159,7 @@ Correctif utilisé : identifiant 2, position 0x3780, 30204 octets.
 - Chargé en RAM à 0x8010a000, fin à 0x801115fc. Code MIPS16e petit-boutiste.
 - DarkFirmware y ajoute 520 octets, jusqu'à 0x80111804.
 - Aucune adresse citée par le correctif entre 0x80111602 et 0x80113ff0, soit
-  environ 10 Ko libres ; la version 15 va jusqu'à 0x80113720, limite 0x80113f00. Rien au-delà de 0x80114000.
+  environ 10 Ko libres ; la version 16 va jusqu'à 0x80113940, limite 0x80113f00. Rien au-delà de 0x80114000.
 - Le code Realtek borne lui-même la zone correctif + config à 0x80113fff.
 - La config doit rester à 0x801115fc (adresse fixe dans le code Realtek), et le
   noyau écrase les 4 derniers octets du correctif par la version.

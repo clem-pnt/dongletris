@@ -1,5 +1,6 @@
 /* La puce vue par le moteur, quand on joue sans la clé. */
 #include <time.h>
+#include <unistd.h>
 #include "simu.h"
 
 void (*simu_sortie)(const u8 *p, u32 taille);
@@ -33,6 +34,8 @@ u32 pf_horloge(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_nsec / 1000 + t.tv_sec * 1000000u;
 }
+u32 pf_adresse(void) { return 1; }
+u32 pf_hasard(void) { u32 h = 0; if (getentropy(&h, sizeof h)) h = pf_horloge(); return h; }
 int pf_minuteur(int quel, u32 ms) { echeances[quel] = ms ? horloge_ms() + (long)ms : 0; return 1; }
 void pf_envoyer(const u8 *p, u32 taille) { if (simu_sortie) simu_sortie(p, taille); }
 u32 pf_verrouiller(void) { return 0; }

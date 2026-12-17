@@ -24,7 +24,7 @@ static const u8 style[] = {
 enum {
     T_RIEN, T_CLIC_GD, T_CLIC_M, T_BAS, T_HAUT, T_BOUGER, T_TOURNER, T_CHUTE, T_PAUSE, 
     T_CLIC_D, T_REPRENDRE, T_MENU, T_RENDRE, T_REJOUER, T_RECORD, T_SCORE, T_LIGNES, T_NIVEAU, 
-    T_SUIVANTE, T_JOUER, T_COMMANDES, T_SON, T_RENDRE2, T_QUITTER, T_SON1, T_SON2, T_PUCE, 
+    T_SUIVANTE, T_JOUER, T_COMMANDES, T_SON, T_ANNONCE, T_RENDRE2, T_QUITTER, T_SON1, T_SON2, T_OUI, T_NOM, T_DIFFUSE, T_PUCE, 
     T_LUE, T_PAS_LUE, T_AIDE_MENU, T_GD, T_PRR, T_AIDE1, T_AIDE2, T_AIDE3, T_RETOUR, T_QUATRE, 
     T_COMBO, T_PAUSE2, T_PERDU, T_RENDUE,
 };
@@ -51,10 +51,14 @@ static const char textes[] =
     "Jouer\0"
     "Commandes\0"
     "Son : tout\0"
+    "Annonce radio : non\0"
     "Rendre la souris\0"
     "Quitter\0"
     "Son : bruitages\0"
     "Son : aucun\0"
+    "Annonce radio : oui\0"
+    " record \0"
+    "Nom diffus\xe9" " : \0"
     "Tout est dessin\xe9" " par la puce Bluetooth\0"
     "Souris Bluetooth lue par la puce\0"
     "Souris Bluetooth : bouge-la ou clique\0"
@@ -311,6 +315,31 @@ static void cadres(const tb_vue *v, u32 i, u32 nb, const u8 *p)
     contour(p[0], p[1], p[2], p[3], niveau, 0, 2);
 }
 
+/* Pseudo de la clé : trois syllabes tirées de son adresse Bluetooth, toujours les mêmes. */
+static void pseudo(void)
+{
+    static const char sons_[] = "bdfgjklmnprstvzcaeio";
+    u32 h = pf_adresse() * 0x9E3779B1u, i;
+    for (i = 0; i < 3; i++, h <<= 6) {
+        *o++ = sons_[h >> 28] - (i ? 0 : 32);
+        *o++ = sons_[16 + (h >> 26 & 3)];
+    }
+}
+
+/* « Pseudo record N » : 24 lettres au plus, une annonce Bluetooth en accepte 26. */
+static void annoncer(const tb_vue *v)
+{
+    u8 *p = o;
+    *p = O_ANNONCE;
+    o = p + 2;
+    if (v->annonce) {
+        pseudo();
+        lettres(T_NOM);
+        chiffres(v->record);
+    }
+    p[1] = o - p - 2;
+}
+
 static void objet_menu(const tb_vue *v, u32 i)
 {
     /* titre en petits blocs : DONGLE et TRIS pour chaque ligne, colonne 0 = bit 0 */
@@ -327,26 +356,32 @@ static void objet_menu(const tb_vue *v, u32 i)
         return;
     }
     i -= 10;
-    if (i < 5) {
-        int y = 86 + i * 11, t = 7 | CENTRE, c = TEXTE;
+    if (i < 6) {
+        int y = 84 + i * 11, t = 7 | CENTRE, c = TEXTE;
         efface(70, y, 100, 11);
         if (i == v->choix) {
-            rect(72, y, 96, 10, 14, TEXTE, 0, -25, 255);
+            rect(72, y + 1, 96, 9, 14, TEXTE, 0, -25, 255); /* en retrait : efface() n'en laisse rien */
             t |= GRAS;
             c = ENCRE;
         }
-        texte(120, y + 1, t, c, (i == 2 && v->muet ? T_QUITTER - 2 + v->muet : T_JOUER) + i);
-    } else if (i == 5) {
-        texte(120, 63, 7 | CENTRE, GRIS, T_PUCE);
+        texte(120, y + 1, t, c, (i == 2 && v->muet ? T_QUITTER - 2 + v->muet : i == 3 && v->annonce ? T_OUI - 3 : T_JOUER) + i);
     } else if (i == 6) {
+        u8 *p;
+        efface(40, 62, 160, 11);
+        p = ouvrir_texte(120, 63, 7 | CENTRE, GRIS);
+        lettres(v->annonce ? T_DIFFUSE : T_PUCE);
+        if (v->annonce) pseudo();
+        fermer_texte(p);
+    } else if (i == 7) {
         efface(60, 73, 120, 10);
         texte(112, 74, 7 | CENTRE, GRIS, T_RECORD);
         ecrire_nombre(132, 74, v->record);
-    } else if (i == 7) {
-        efface(30, 141, 180, 10);
-        texte(120, 142, 6 | CENTRE, v->souris ? 4 : 3, v->souris ? T_LUE : T_PAS_LUE);
+        annoncer(v);
     } else if (i == 8) {
-        texte(120, 155, 6 | CENTRE, GRIS, T_AIDE_MENU);
+        efface(30, 150, 180, 10);
+        texte(120, 151, 6 | CENTRE, v->souris ? 4 : 3, v->souris ? T_LUE : T_PAS_LUE);
+    } else if (i == 9) {
+        texte(120, 160, 6 | CENTRE, GRIS, T_AIDE_MENU);
     }
 }
 
@@ -399,6 +434,7 @@ static void objet_jeu(const tb_vue *v, u32 i)
         efface(110, y, 117, 12);
         texte(112, y, 6, GRIS, a[0]);
         texte(164, y, 6, TEXTE, a[4]);
+        if (e->fini && i == 6) annoncer(v); /* le record vient peut-être de tomber */
     }
 }
 

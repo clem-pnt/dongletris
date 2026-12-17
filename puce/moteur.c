@@ -10,6 +10,7 @@ static u8 session, quitter, actions, joue; /* joue : musique en cours */
 static u8 boutons, masque, garde;
 static u8 numero, effacer, attend, sale;
 static u8 peint; /* dernier écran dessiné */
+static u32 radio; /* brassé par l'instant d'arrivée de chaque rapport de la souris */
 static u8 file[16], debut, nombre, occupe;
 
 /* La mémoire est à zéro : d'office sur le PC, par installer() sur la puce. */
@@ -114,14 +115,15 @@ static void jouer(u8 op, int rythme)
     u32 h;
     cmd[0] = op;
     cmd[1] = cmd[2] = 0;
+    h = ((pf_hasard() ^ radio) * 0x9E3779B1u) >> 16;
     if (op == TB_NOUVEAU) {
-        h = pf_horloge() * 0x9E3779B1u; /* étale les bits du compteur */
-        cmd[1] = h >> 16;
-        cmd[2] = h >> 24;
+        cmd[1] = h;
+        cmd[2] = h >> 8;
         jeu.pause = 0;
         ecran_partie();
         jeu.ecran = JEU;
     }
+    else if (jeu.e.alea != h) jeu.e.alea ^= h; /* jamais nul : le tirage s'y bloquerait */
     tb_commande(&jeu.e, cmd, 3, 0);
     if (jeu.e.score > jeu.record) jeu.record = jeu.e.score;
     if (op == TB_NOUVEAU) bruit(SON_NIVEAU, 0);
@@ -191,7 +193,7 @@ static void action(u32 e, int bluetooth)
         if (e <= 2) jeu.ecran = MENU;
     } else if (jeu.ecran == MENU) {
         if (e >= 3) {
-            jeu.choix = e == 4 ? (jeu.choix == 4 ? 0 : jeu.choix + 1) : jeu.choix ? jeu.choix - 1 : 4;
+            jeu.choix = e == 4 ? (jeu.choix == 5 ? 0 : jeu.choix + 1) : jeu.choix ? jeu.choix - 1 : 5;
             bruit(SON_BOUGE, 0);
         }
         else if (jeu.choix == 0) {
@@ -201,7 +203,10 @@ static void action(u32 e, int bluetooth)
         else if (jeu.choix == 2) {
             jeu.muet = jeu.muet == 2 ? 0 : jeu.muet + 1;
             bruit(SON_NIVEAU, 0);
-        } else if (jeu.choix == 3) jeu.prise = 0;
+        } else if (jeu.choix == 3) {
+            jeu.annonce ^= 1;
+            bruit(SON_NIVEAU, 0);
+        } else if (jeu.choix == 4) jeu.prise = 0;
         else {
             quitter = 1;
             fermer();
@@ -318,6 +323,7 @@ void tb_souris(u8 *r)
     u32 b = r[0], mol = r[5], front = b & ~boutons;
     int pris = jeu.prise;
 
+    radio = radio * 33 + pf_horloge();
     if (!jeu.souris) {
         jeu.souris = 1;
         deposer(D_VUE);
